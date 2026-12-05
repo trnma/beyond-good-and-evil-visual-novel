@@ -1,0 +1,11 @@
+# build output (the .exe is attached to GitHub Releases instead)
+dist/
+shots/
+*.pdb
+
+# Python
+__pycache__/
+*.pyc
+
+# the original download; the copy in source_text/ is the one the build uses
+/pg4363.epub
