@@ -828,6 +828,10 @@ namespace BeyondVN
             f.StartHeights(); f.NextBeat(); f.NextBeat(); f.Settle(); f.Shot(dir, "22_heights_poem");
             f.ShowEnding(); f.endingT = 8; f.Shot(dir, "23_ending");
             f.screen = Screen.Game; f.chapter = 5; f.menuOpen = true; f.Settle(); f.Shot(dir, "24_menu");
+            f.menuOpen = false;
+            // clean frame for the store cover: the stage of masks, Anton masked, no text box
+            f.GoPage("40", 0); f.maskState = 1; f.antonExpr = Expr.Smile; f.cur = null; f.hideUI = true; f.Settle(); f.Shot(dir, "25_cover_frame");
+            f.hideUI = false;
             File.WriteAllText(Path.Combine(dir, "log.txt"), log.ToString());
         }
 
