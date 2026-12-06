@@ -20,11 +20,13 @@ namespace BeyondVN
             Fonts.Init();
             Book.Load();
             if (args.Length == 2 && args[0] == "--render") { GameForm.RenderTests(args[1]); return; }
+            Audio.Init();
             Application.Run(new GameForm());
+            Audio.Shutdown();
         }
     }
 
-    class Choice { public string Label, Sub; public Action Act; }
+    class Choice { public string Label, Sub; public Action Act; public Sfx? Sound; }
 
     enum BeatKind { Text, Choice }
 
@@ -150,6 +152,8 @@ namespace BeyondVN
                 sb.AppendLine("mask=" + maskState);
                 sb.AppendLine("ending=" + (endingSeen ? 1 : 0));
                 sb.AppendLine("speed=" + speedIdx);
+                sb.AppendLine("music=" + Audio.MusicLevel);
+                sb.AppendLine("sound=" + Audio.SfxLevel);
                 sb.AppendLine("read=" + Join(read));
                 sb.AppendLine("kept=" + Join(kept));
                 sb.AppendLine("chapters=" + Join(chaptersSeen));
@@ -175,6 +179,8 @@ namespace BeyondVN
                     else if (k == "mask") { int.TryParse(v, out maskState); maskState = Math.Max(0, Math.Min(3, maskState)); }
                     else if (k == "ending") endingSeen = v == "1";
                     else if (k == "speed") { int.TryParse(v, out speedIdx); speedIdx = Math.Max(0, Math.Min(3, speedIdx)); }
+                    else if (k == "music") { int n; if (int.TryParse(v, out n)) Audio.MusicLevel = Math.Max(0, Math.Min(3, n)); }
+                    else if (k == "sound") { int n; if (int.TryParse(v, out n)) Audio.SfxLevel = Math.Max(0, Math.Min(3, n)); }
                     else if (k == "read") { foreach (string n in v.Split(',')) if (Book.ByNum.ContainsKey(n)) read.Add(n); }
                     else if (k == "kept") { foreach (string n in v.Split(',')) if (Book.ByNum.ContainsKey(n)) kept.Add(n); }
                     else if (k == "chapters") { foreach (string n in v.Split(',')) { int c; if (int.TryParse(n, out c)) chaptersSeen.Add(c); } }
@@ -266,8 +272,16 @@ namespace BeyondVN
         {
             if (beat == null || beat.Kind != BeatKind.Text) return;
             if (reveal < pages[pageIdx].Chars) { reveal = 1e9f; return; }
+            Audio.Play(Sfx.Click);
             if (pageIdx + 1 < pages.Count) { pageIdx++; reveal = 0; return; }
             NextBeat();
+        }
+
+        /// <summary>Takes a choice: its sound (if any), then its action.</summary>
+        void Pick(Choice c)
+        {
+            if (c.Sound.HasValue) Audio.Play(c.Sound.Value);
+            c.Act();
         }
 
         void SetChapter(int c)
@@ -319,8 +333,13 @@ namespace BeyondVN
             StartNext();
         }
 
-        void EnterAph(Aph a)
+        void EnterAph(Aph a) { EnterAph(a, true); }
+
+        /// <summary>pageSound: false when the choice that led here already made its own sound.</summary>
+        void EnterAph(Aph a, bool pageSound)
         {
+            if (a.Chapter != chapter) Audio.Play(Sfx.Chapter);
+            else if (pageSound) Audio.Play(Sfx.Page);
             mapOpen = menuOpen = false;
             screen = Screen.Game;
             atHeights = false;
@@ -347,7 +366,7 @@ namespace BeyondVN
 
             if (a.Num == "146")
             {
-                EnqueueAction(() => abyssTarget = 1);
+                EnqueueAction(() => { abyssTarget = 1; Audio.Play(Sfx.Abyss); });
                 EnqueueAnton(Script.Abyss, () => abyssTarget = 0);
             }
 
@@ -420,6 +439,7 @@ namespace BeyondVN
             list.Add(new Choice
             {
                 Label = already ? "Kept already — go on" : "Keep it",
+                Sound = already ? (Sfx?)null : Sfx.Keep,
                 Sub = next != null && next.Chapter == 4 ? "and let the next one come" : "the storm is passing",
                 Act = () =>
                 {
@@ -428,14 +448,14 @@ namespace BeyondVN
                     if (first && !already)
                     {
                         queue.Clear();
-                        EnqueueAnton(Script.KeptFirst, () => GoAfterInterlude(a));
+                        EnqueueAnton(Script.KeptFirst, () => GoAfterInterlude(a, false));
                         StartNext();
                     }
-                    else GoAfterInterlude(a);
+                    else GoAfterInterlude(a, already);
                 }
             });
             if (!already)
-                list.Add(new Choice { Label = "Let it pass", Sub = next != null ? next.Num + "   " + next.Preview(90) : "", Act = () => GoAfterInterlude(a) });
+                list.Add(new Choice { Label = "Let it pass", Sub = next != null ? next.Num + "   " + next.Preview(90) : "", Sound = Sfx.Pass, Act = () => GoAfterInterlude(a, false) });
             if (next != null && next.Chapter == 4)
             {
                 Aph out5 = Book.FirstOf[5];
@@ -450,10 +470,10 @@ namespace BeyondVN
             return new Beat { Kind = BeatKind.Choice, Choices = list };
         }
 
-        void GoAfterInterlude(Aph a)
+        void GoAfterInterlude(Aph a, bool pageSound)
         {
             Aph next = Book.Next(a);
-            if (next != null) EnterAph(next); else StartHeights();
+            if (next != null) EnterAph(next, pageSound); else StartHeights();
         }
 
         Beat MaskChoice(Aph a)
@@ -462,7 +482,7 @@ namespace BeyondVN
             {
                 Kind = BeatKind.Choice,
                 Choices = new List<Choice> {
-                    new Choice { Label = "Put on a mask", Sub = "read the rest of the book behind it", Act = () => {
+                    new Choice { Label = "Put on a mask", Sub = "read the rest of the book behind it", Sound = Sfx.MaskOn, Act = () => {
                         maskState = 1; Save();
                         queue.Clear(); EnqueueAnton(Script.MaskOn, null); queue.Enqueue(NavChoice(a)); StartNext(); } },
                     new Choice { Label = "Go barefaced", Sub = "and be misread", Act = () => {
@@ -478,7 +498,7 @@ namespace BeyondVN
             {
                 Kind = BeatKind.Choice,
                 Choices = new List<Choice> {
-                    new Choice { Label = "Take off the mask", Sub = "see what is underneath", Act = () => {
+                    new Choice { Label = "Take off the mask", Sub = "see what is underneath", Sound = Sfx.MaskOff, Act = () => {
                         maskState = 3; Save();
                         queue.Clear(); EnqueueAnton(Script.Unmasked, null); queue.Enqueue(NavChoice(a)); StartNext(); } },
                     new Choice { Label = "Keep it on", Sub = "every word is also a mask", Act = () => {
@@ -497,6 +517,7 @@ namespace BeyondVN
             atHeights = true;
             cur = Book.Aphs[Book.Aphs.Count - 1];
             SetChapter(10);
+            Audio.Play(Sfx.Heights);
             Save();
             EnqueueAnton(Script.BeforeHeights, null);
             queue.Enqueue(new Beat { Kind = BeatKind.Text, IsBook = true, Speaker = "HEIGHTS", Paras = Book.Poem });
@@ -568,10 +589,24 @@ namespace BeyondVN
             }
         }
 
+        int lastMusicLevel = 2;
+
+        /// <summary>M: mute the music, or bring it back at the level it had.</summary>
+        void ToggleMusic()
+        {
+            if (Audio.MusicLevel > 0) { lastMusicLevel = Audio.MusicLevel; Audio.MusicLevel = 0; }
+            else Audio.MusicLevel = lastMusicLevel > 0 ? lastMusicLevel : 2;
+            Save();
+        }
+
         // =============================================================== update
+
+        int musicPlaying = -1;
 
         void Tick()
         {
+            int wantMusic = screen == Screen.Title ? 0 : screen == Screen.Ending ? 10 : chapter;
+            if (wantMusic != musicPlaying) { musicPlaying = wantMusic; Audio.PlayMusic(wantMusic); }
             double now = clock.Elapsed.TotalSeconds;
             float dt = (float)Math.Min(0.1, now - lastTick);
             lastTick = now;
@@ -658,6 +693,7 @@ namespace BeyondVN
             if (hideUI) { hideUI = false; return; }
             if (k == Keys.Escape) { menuOpen = true; return; }
             if (k == Keys.H) { hideUI = true; return; }
+            if (k == Keys.M) { ToggleMusic(); return; }
             if (k == Keys.I) { OpenMap(); return; }
             if ((k == Keys.Back || k == Keys.Left) && cur != null && !atHeights)
             {
@@ -671,7 +707,7 @@ namespace BeyondVN
                 if (k == Keys.Space || k == Keys.Enter || k == Keys.Right) idx = 0;
                 else if (k >= Keys.D1 && k <= Keys.D9) idx = k - Keys.D1;
                 else if (k >= Keys.NumPad1 && k <= Keys.NumPad9) idx = k - Keys.NumPad1;
-                if (idx >= 0 && idx < beat.Choices.Count) beat.Choices[idx].Act();
+                if (idx >= 0 && idx < beat.Choices.Count) Pick(beat.Choices[idx]);
                 return;
             }
             if (k == Keys.Space || k == Keys.Enter || k == Keys.Right || k == Keys.PageDown) Advance();
@@ -730,7 +766,7 @@ namespace BeyondVN
             using (var p = Round(r, 10)) using (var pen = new Pen(A(Color.FromArgb(243, 211, 139), hover ? 0.9f : 0.35f), 1.5f)) g.DrawPath(pen, p);
             float w = Measure(label, f);
             Txt(g, label, f, enabled ? Color.FromArgb(243, 238, 230) : Color.FromArgb(120, 120, 120), r.X + (r.Width - w) / 2, r.Y + (r.Height - f.Size * 1.3f) / 2);
-            if (enabled) hits.Add(new Hit { R = r, A = act });
+            if (enabled) hits.Add(new Hit { R = r, A = () => { Audio.Play(Sfx.Click); act(); } });
             return hover;
         }
 
@@ -772,6 +808,15 @@ namespace BeyondVN
         /// <summary>Advance until a choice is showing.</summary>
         void ToChoice() { int guard = 0; while (beat != null && beat.Kind == BeatKind.Text && guard++ < 200) NextBeat(); Settle(); }
 
+        static string AudioStats(string name, float[] b, long ms)
+        {
+            double peak = 0, sum = 0, seam = 0;
+            for (int i = 0; i < b.Length; i++) { double a = Math.Abs(b[i]); if (a > peak) peak = a; sum += b[i] * (double)b[i]; }
+            if (b.Length > 1) seam = Math.Abs(b[0] - b[b.Length - 1]);
+            return string.Format("{0,-14} {1,6:0.00}s  peak {2:0.000}  rms {3:0.000}  seam {4:0.0000}  {5} ms",
+                name, b.Length / (double)Synth.Rate, peak, Math.Sqrt(sum / Math.Max(1, b.Length)), seam, ms);
+        }
+
         public static void RenderTests(string dir)
         {
             Directory.CreateDirectory(dir);
@@ -782,8 +827,30 @@ namespace BeyondVN
             f.read.Clear(); f.kept.Clear(); f.chaptersSeen.Clear(); f.threadCount.Clear();
             f.maskState = 0;
 
-            // every aphorism must lay out without error
             var log = new StringBuilder();
+
+            // every music loop and sound effect, as WAVs, with levels
+            string adir = Path.Combine(dir, "audio");
+            Directory.CreateDirectory(adir);
+            for (int id = 0; id <= 10; id++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                float[] m = Music.Compose(id);
+                Synth.Level(m, .2f, .9f);
+                sw.Stop();
+                Audio.WriteWav(Path.Combine(adir, "music_" + id.ToString("00") + ".wav"), m);
+                log.AppendLine(AudioStats("music " + id, m, sw.ElapsedMilliseconds));
+            }
+            foreach (Sfx sx in Enum.GetValues(typeof(Sfx)))
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                float[] b = SoundFx.Make(sx);
+                sw.Stop();
+                Audio.WriteWav(Path.Combine(adir, "sfx_" + sx.ToString().ToLower() + ".wav"), b);
+                log.AppendLine(AudioStats("sfx " + sx, b, sw.ElapsedMilliseconds));
+            }
+
+            // every aphorism must lay out without error
             int totalPages = 0, maxPages = 0; string maxNum = "";
             foreach (Aph a in Book.Aphs)
             {
@@ -935,7 +1002,7 @@ namespace BeyondVN
             string prog = Feet >= 6000 ? "6000 ft beyond man and time" : Feet + " ft of 6000   ·   " + read.Count + " / " + Book.Aphs.Count + " read";
             if (kept.Count > 0) prog += "   ·   " + kept.Count + " kept";
             Txt(g, prog, fUiSmall, hud, 1260 - Measure(prog, fUiSmall), 34);
-            string keys = "Space next · I index · ← back · H hide · Esc menu";
+            string keys = "Space next · I index · ← back · H hide · M music · Esc menu";
             Txt(g, keys, fUiSmall, Color.FromArgb(Light ? 170 : 110, hud), 1260 - Measure(keys, fUiSmall), 54);
 
             if (beat == null) return;
@@ -1016,7 +1083,7 @@ namespace BeyondVN
                 if (!string.IsNullOrEmpty(list[i].Sub))
                     Txt(g, Fit(list[i].Sub, fChoiceSub, w - 70), fChoiceSub, Color.FromArgb(180, 220, 214, 200), x + 50, y + 36);
                 Choice c = list[i];
-                hits.Add(new Hit { R = r, A = () => c.Act() });
+                hits.Add(new Hit { R = r, A = () => Pick(c) });
                 y += h + gap;
             }
         }
@@ -1122,13 +1189,15 @@ namespace BeyondVN
         {
             using (var b = new SolidBrush(Color.FromArgb(200, 6, 6, 10))) g.FillRectangle(b, 0, 0, 1280, 720);
             TextCentered(g, "Paused", fSub, Color.FromArgb(243, 211, 139), 640, 150);
-            float y = 210, x = 640 - 190;
-            Button(g, new RectangleF(x, y, 380, 50), "Resume", fChoice, () => menuOpen = false, true); y += 62;
-            Button(g, new RectangleF(x, y, 380, 50), "The index", fChoice, OpenMap, true); y += 62;
-            Button(g, new RectangleF(x, y, 380, 50), "Text speed:  " + SpeedNames[speedIdx], fChoice, () => { speedIdx = (speedIdx + 1) % 4; Save(); }, true); y += 62;
-            Button(g, new RectangleF(x, y, 380, 50), "Fullscreen  (F11)", fChoice, ToggleFullscreen, true); y += 62;
-            Button(g, new RectangleF(x, y, 380, 50), "Save and return to title", fChoice, ToTitle, true); y += 62;
-            Button(g, new RectangleF(x, y, 380, 50), "Quit", fChoice, () => { Save(); Close(); }, true);
+            float y = 190, x = 640 - 190, h = 46, step = 55;
+            Button(g, new RectangleF(x, y, 380, h), "Resume", fChoice, () => menuOpen = false, true); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "The index", fChoice, OpenMap, true); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Text speed:  " + SpeedNames[speedIdx], fChoice, () => { speedIdx = (speedIdx + 1) % 4; Save(); }, true); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Music:  " + Audio.LevelNames[Audio.MusicLevel], fChoice, () => { Audio.MusicLevel = (Audio.MusicLevel + 1) % 4; Save(); }, Audio.Enabled || testMode); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Sound effects:  " + Audio.LevelNames[Audio.SfxLevel], fChoice, () => { Audio.SfxLevel = (Audio.SfxLevel + 1) % 4; Save(); }, Audio.Enabled || testMode); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Fullscreen  (F11)", fChoice, ToggleFullscreen, true); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Save and return to title", fChoice, ToTitle, true); y += step;
+            Button(g, new RectangleF(x, y, 380, h), "Quit", fChoice, () => { Save(); Close(); }, true);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
