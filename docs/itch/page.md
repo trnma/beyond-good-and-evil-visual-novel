@@ -24,7 +24,7 @@ A visual novel through the complete *Beyond Good and Evil* (1886): the preface, 
 **Details**
 
 - Single .exe for Windows 10/11, nothing to install (uses .NET Framework 4.x, built into Windows). If SmartScreen warns about an unsigned app, choose *More info → Run anyway*.
-- Original music for each part and sound effects, all synthesized in code (volume in the menu, M to mute the music).
+- Original music for each part and sound effects, all synthesized in code (volume in the menu, a mute button in the corner).
 - Autosave, text speed, fullscreen (F11), an index of every aphorism.
 - Text: Helen Zimmern's 1906 translation (public domain); *From the Heights* translated by L. A. Magnus. The book is included unaltered, including the passages on women and on Jews that have aged badly. Anton responds to them.
 - Source code (MIT): https://github.com/trnma/beyond-good-and-evil-visual-novel

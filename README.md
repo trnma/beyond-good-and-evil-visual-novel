@@ -15,7 +15,7 @@ Anton, the reader from the *Tractatus* visual novel, reads the book and comments
 - **The abyss.** At 146 something looks back.
 - **The altitude.** The meter on the left climbs as you read, towards "6000 feet beyond man and time".
 - **The heights.** After 296 you climb to the closing poem, where the poet waits on a mountain for his friends. The friends who come are the apophthegms you kept.
-- **Music and sound.** Each part has its own loop: the Sphinx in E phrygian, a crooked music-box waltz for the masks, organ for the religious mood, rain and hail for Part IV, a march for the peoples, a lydian climb for the heights. There are sound effects for pages, parts, the mask, keeping, the abyss and the summit. Everything is synthesized in code when the game starts, so the .exe still ships no audio files. Set music and effects levels (Off / Quiet / Normal / Loud) in the menu, or press M to mute the music.
+- **Music and sound.** Each part has its own loop: the Sphinx in E phrygian, a crooked music-box waltz for the masks, organ for the religious mood, rain and hail for Part IV, a march for the peoples, a lydian climb for the heights. There are sound effects for pages, parts, the mask, keeping, the abyss and the summit. Everything is synthesized in code when the game starts, so the .exe still ships no audio files. Set music and effects levels (Off / Quiet / Normal / Loud) in the menu. The speaker button in the top-right corner, or M, mutes everything.
 - Progress saves automatically to `%APPDATA%\BeyondGoodEvilVN\save.txt`.
 
 | Key | Action |
@@ -25,7 +25,7 @@ Anton, the reader from the *Tractatus* visual novel, reads the book and comments
 | I | index of aphorisms |
 | ← / Backspace | previous aphorism |
 | H / right-click | hide the text box |
-| M | mute / unmute the music |
+| M / speaker button | mute / unmute all sound |
 | Esc | menu (text speed, music and sound levels, fullscreen, save & quit) |
 | F11 | fullscreen |
 

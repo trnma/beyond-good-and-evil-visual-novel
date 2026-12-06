@@ -154,6 +154,7 @@ namespace BeyondVN
                 sb.AppendLine("speed=" + speedIdx);
                 sb.AppendLine("music=" + Audio.MusicLevel);
                 sb.AppendLine("sound=" + Audio.SfxLevel);
+                sb.AppendLine("muted=" + (Audio.Muted ? 1 : 0));
                 sb.AppendLine("read=" + Join(read));
                 sb.AppendLine("kept=" + Join(kept));
                 sb.AppendLine("chapters=" + Join(chaptersSeen));
@@ -180,6 +181,7 @@ namespace BeyondVN
                     else if (k == "ending") endingSeen = v == "1";
                     else if (k == "speed") { int.TryParse(v, out speedIdx); speedIdx = Math.Max(0, Math.Min(3, speedIdx)); }
                     else if (k == "music") { int n; if (int.TryParse(v, out n)) Audio.MusicLevel = Math.Max(0, Math.Min(3, n)); }
+                    else if (k == "muted") Audio.Muted = v == "1";
                     else if (k == "sound") { int n; if (int.TryParse(v, out n)) Audio.SfxLevel = Math.Max(0, Math.Min(3, n)); }
                     else if (k == "read") { foreach (string n in v.Split(',')) if (Book.ByNum.ContainsKey(n)) read.Add(n); }
                     else if (k == "kept") { foreach (string n in v.Split(',')) if (Book.ByNum.ContainsKey(n)) kept.Add(n); }
@@ -589,14 +591,43 @@ namespace BeyondVN
             }
         }
 
-        int lastMusicLevel = 2;
-
-        /// <summary>M: mute the music, or bring it back at the level it had.</summary>
-        void ToggleMusic()
+        /// <summary>The speaker button and M: mute or unmute all sound.</summary>
+        void ToggleMute()
         {
-            if (Audio.MusicLevel > 0) { lastMusicLevel = Audio.MusicLevel; Audio.MusicLevel = 0; }
-            else Audio.MusicLevel = lastMusicLevel > 0 ? lastMusicLevel : 2;
+            Audio.Muted = !Audio.Muted;
             Save();
+        }
+
+        RectangleF muteRect;
+        bool muteShown;
+
+        /// <summary>A speaker in the corner: waves when sound is on, a cross when muted.</summary>
+        void PaintMuteButton(Graphics g, float x, float y)
+        {
+            muteRect = new RectangleF(x, y, 36, 36);
+            muteShown = true;
+            bool hover = muteRect.Contains(mouse);
+            bool light = screen == Screen.Game && Light;
+            FillRound(g, muteRect, 8, hover ? Color.FromArgb(235, 58, 64, 86) : light ? Color.FromArgb(120, 22, 24, 34) : Color.FromArgb(150, 22, 24, 34));
+            using (var p = Round(muteRect, 8)) using (var pen = new Pen(A(Color.FromArgb(243, 211, 139), hover ? 0.9f : 0.35f), 1.5f)) g.DrawPath(pen, p);
+            Color ink = Color.FromArgb(hover ? 255 : 215, 243, 238, 230);
+            float cx = x + 8, cy = y + 18;
+            using (var b = new SolidBrush(ink))
+                g.FillPolygon(b, new[] { new PointF(cx, cy - 4), new PointF(cx + 4, cy - 4), new PointF(cx + 10, cy - 9), new PointF(cx + 10, cy + 9), new PointF(cx + 4, cy + 4), new PointF(cx, cy + 4) });
+            using (var pen = new Pen(ink, 1.8f))
+            {
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                if (Audio.Muted)
+                {
+                    g.DrawLine(pen, cx + 14, cy - 5, cx + 22, cy + 5);
+                    g.DrawLine(pen, cx + 22, cy - 5, cx + 14, cy + 5);
+                }
+                else
+                {
+                    g.DrawArc(pen, cx + 6, cy - 6, 12, 12, -50, 100);
+                    g.DrawArc(pen, cx + 3, cy - 11, 22, 22, -50, 100);
+                }
+            }
         }
 
         // =============================================================== update
@@ -646,6 +677,7 @@ namespace BeyondVN
         {
             base.OnMouseDown(e);
             PointF p = ToLogical(e.Location);
+            if (e.Button == MouseButtons.Left && muteShown && muteRect.Contains(p)) { ToggleMute(); return; }
             if (screen == Screen.Ending && !mapOpen && !menuOpen) { if (endingT > 3) ToTitle(); return; }
             if (e.Button == MouseButtons.Right) { if (screen == Screen.Game && !mapOpen && !menuOpen) hideUI = !hideUI; return; }
             if (hideUI) { hideUI = false; return; }
@@ -672,6 +704,7 @@ namespace BeyondVN
             base.OnKeyDown(e);
             Keys k = e.KeyCode;
             if (k == Keys.F11 || (k == Keys.Enter && e.Alt)) { ToggleFullscreen(); return; }
+            if (k == Keys.M) { ToggleMute(); return; }
 
             if (mapOpen)
             {
@@ -693,7 +726,6 @@ namespace BeyondVN
             if (hideUI) { hideUI = false; return; }
             if (k == Keys.Escape) { menuOpen = true; return; }
             if (k == Keys.H) { hideUI = true; return; }
-            if (k == Keys.M) { ToggleMusic(); return; }
             if (k == Keys.I) { OpenMap(); return; }
             if ((k == Keys.Back || k == Keys.Left) && cur != null && !atHeights)
             {
@@ -895,6 +927,7 @@ namespace BeyondVN
             f.StartHeights(); f.NextBeat(); f.NextBeat(); f.Settle(); f.Shot(dir, "22_heights_poem");
             f.ShowEnding(); f.endingT = 8; f.Shot(dir, "23_ending");
             f.screen = Screen.Game; f.chapter = 5; f.menuOpen = true; f.Settle(); f.Shot(dir, "24_menu");
+            f.menuOpen = false; Audio.Muted = true; f.Settle(); f.Shot(dir, "26_muted"); Audio.Muted = false;
             f.menuOpen = false;
             // clean frame for the store cover: the stage of masks, Anton masked, no text box
             f.GoPage("40", 0); f.maskState = 1; f.antonExpr = Expr.Smile; f.cur = null; f.hideUI = true; f.Settle(); f.Shot(dir, "25_cover_frame");
@@ -916,6 +949,7 @@ namespace BeyondVN
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             hits = new List<Hit>();
+            muteShown = false;
 
             switch (screen)
             {
@@ -923,6 +957,8 @@ namespace BeyondVN
                 case Screen.Game: PaintGame(g); break;
                 case Screen.Ending: PaintEnding(g); break;
             }
+            if (!mapOpen && !menuOpen && !(screen == Screen.Game && hideUI))
+                PaintMuteButton(g, 1224, screen == Screen.Game ? 76 : 20);
             if (mapOpen) PaintMap(g);
             if (menuOpen) PaintMenu(g);
         }
@@ -1002,7 +1038,7 @@ namespace BeyondVN
             string prog = Feet >= 6000 ? "6000 ft beyond man and time" : Feet + " ft of 6000   ·   " + read.Count + " / " + Book.Aphs.Count + " read";
             if (kept.Count > 0) prog += "   ·   " + kept.Count + " kept";
             Txt(g, prog, fUiSmall, hud, 1260 - Measure(prog, fUiSmall), 34);
-            string keys = "Space next · I index · ← back · H hide · M music · Esc menu";
+            string keys = "Space next · I index · ← back · H hide · M mute · Esc menu";
             Txt(g, keys, fUiSmall, Color.FromArgb(Light ? 170 : 110, hud), 1260 - Measure(keys, fUiSmall), 54);
 
             if (beat == null) return;

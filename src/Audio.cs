@@ -561,6 +561,9 @@ namespace BeyondVN
         public static readonly float[] Levels = { 0f, .35f, .7f, 1f };
         public static readonly string[] LevelNames = { "Off", "Quiet", "Normal", "Loud" };
         public static int MusicLevel = 2, SfxLevel = 2;
+        /// <summary>Silences music and effects together (with a short fade), without touching the levels.</summary>
+        public static bool Muted;
+        static float master = 1;
         public static bool Enabled { get; private set; }
 
         const int BufSamples = 1024, NumBufs = 4;
@@ -656,6 +659,7 @@ namespace BeyondVN
         static void Fill(int b)
         {
             float mv = Levels[MusicLevel] * .55f;
+            float masterTarget = Muted ? 0 : 1, masterStep = 1f / (.08f * Synth.Rate);
             lock (lk)
             {
                 for (int n = 0; n < BufSamples; n++)
@@ -684,6 +688,9 @@ namespace BeyondVN
                         x += vo.D[vo.P] * vo.G;
                         if (++vo.P >= vo.D.Length) voices.RemoveAt(v);
                     }
+                    if (master < masterTarget) master = Math.Min(masterTarget, master + masterStep);
+                    else if (master > masterTarget) master = Math.Max(masterTarget, master - masterStep);
+                    x *= master;
                     // gentle limiter
                     if (x > .8f) x = .8f + (x - .8f) / (1 + (x - .8f) * 5);
                     else if (x < -.8f) x = -.8f + (x + .8f) / (1 - (x + .8f) * 5);
@@ -717,7 +724,7 @@ namespace BeyondVN
 
         public static void Play(Sfx s)
         {
-            if (!Enabled || SfxLevel == 0) return;
+            if (!Enabled || SfxLevel == 0 || Muted) return;
             float[] d;
             lock (sfxCache) { if (!sfxCache.TryGetValue(s, out d)) { d = SoundFx.Make(s); sfxCache[s] = d; } }
             lock (lk)
