@@ -5,7 +5,7 @@ Anton, the reader from the *Tractatus* visual novel, reads the book and comments
 
 ![Choosing a thread after aphorism 1](docs/06_choice_aph1.png)
 
-**Play:** download `BeyondGoodAndEvil.exe` from the latest release (or build it, see below) and run it. It's a single file with nothing to install, and it runs on Windows 10/11 (needs .NET Framework 4.x, which is built into Windows). Windows SmartScreen may warn about an unsigned app: choose *More info → Run anyway*.
+**Play:** download `BeyondGoodAndEvil.exe` from [itch.io](https://trnma.itch.io/beyond-good-and-evil-visual-novel) or the latest release (or build it, see below) and run it. It's a single file with nothing to install, and it runs on Windows 10/11 (needs .NET Framework 4.x, which is built into Windows). Windows SmartScreen may warn about an unsigned app: choose *More info → Run anyway*.
 
 ## How it plays
 
